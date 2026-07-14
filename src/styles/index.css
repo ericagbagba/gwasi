@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply font-sans;
+  }
+  *:focus-visible {
+    @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-ink-100;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg
+           font-medium text-sm transition-colors disabled:opacity-50
+           disabled:cursor-not-allowed select-none min-h-[44px];
+  }
+  .btn-primary {
+    @apply btn bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-700;
+  }
+  .btn-secondary {
+    @apply btn bg-ink-200 text-ink-900 hover:bg-ink-300;
+  }
+  .btn-ghost {
+    @apply btn bg-transparent text-ink-700 hover:bg-ink-200;
+  }
+  .btn-danger {
+    @apply btn bg-red-600 text-white hover:bg-red-700;
+  }
+  .btn-success {
+    @apply btn bg-emerald-600 text-white hover:bg-emerald-700;
+  }
+  .input {
+    @apply w-full px-3 py-2.5 rounded-lg border border-ink-300 bg-white
+           text-ink-900 placeholder-ink-400 text-base
+           focus:border-brand-500 focus:ring-1 focus:ring-brand-500
+           disabled:bg-ink-100 disabled:cursor-not-allowed min-h-[44px];
+  }
+  .card {
+    @apply bg-white rounded-xl shadow-card border border-ink-200 p-4;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold;
+  }
+  .badge-gray { @apply badge bg-ink-200 text-ink-700; }
+  .badge-green { @apply badge bg-emerald-100 text-emerald-800; }
+  .badge-red   { @apply badge bg-red-100 text-red-800; }
+  .badge-yellow{ @apply badge bg-amber-100 text-amber-800; }
+  .badge-blue  { @apply badge bg-sky-100 text-sky-800; }
+  .badge-purple{ @apply badge bg-violet-100 text-violet-800; }
+
+  .table-base {
+    @apply w-full text-sm text-left;
+  }
+  .table-base th {
+    @apply px-3 py-2 bg-ink-100 text-ink-700 font-semibold border-b border-ink-200;
+  }
+  .table-base td {
+    @apply px-3 py-2 border-b border-ink-200;
+  }
+  .table-base tr:hover td {
+    @apply bg-ink-100/50;
+  }
+}
+
+/* Hide scrollbar but keep functionality */
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }

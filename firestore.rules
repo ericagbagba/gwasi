@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helpers ----------
+    function isAuth() {
+      return request.auth != null;
+    }
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function hasRole() {
+      return isAuth() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function role() {
+      return userDoc().data.role;
+    }
+    function agencyId() {
+      return userDoc().data.agencyId;
+    }
+    function isDirector() { return role() == 'directeur'; }
+    function isControleur() { return role() == 'controleur'; }
+    function isSuperviseur() { return role() == 'superviseur'; }
+    function isChefAgence() { return role() == 'chef_agence'; }
+    function isOperateur() { return role() == 'operateur'; }
+    function isTechnicien() { return role() == 'technicien'; }
+
+    function isStaff() {
+      return isDirector() || isControleur() || isSuperviseur()
+          || isChefAgence() || isOperateur() || isTechnicien();
+    }
+
+    function sameAgency(resourceAgency) {
+      return hasRole() && agencyId() == resourceAgency;
+    }
+
+    // ---------- Users ----------
+    match /users/{uid} {
+      allow read: if isAuth() && (request.auth.uid == uid || isDirector() || isControleur() || isSuperviseur());
+      allow create: if isAuth() && request.auth.uid == uid
+                    && !('role' in request.resource.data)
+                    && !('agencyId' in request.resource.data);
+      allow update: if isAuth() && (
+                      // Le directeur peut tout modifier (rôle, agence, profil)
+                      isDirector()
+                      // Un utilisateur peut modifier son propre profil SAUF role/agencyId
+                      || (request.auth.uid == uid
+                          && (!('role' in request.resource.data) || request.resource.data.role == resource.data.role)
+                          && (!('agencyId' in request.resource.data) || request.resource.data.agencyId == resource.data.agencyId))
+                    );
+      allow delete: if isDirector();
+    }
+
+    // ---------- Agencies ----------
+    match /agencies/{agencyId} {
+      allow read: if isAuth();
+      allow create, update, delete: if isDirector();
+    }
+
+    // ---------- Bases ----------
+    match /bases/{baseId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create: if hasRole() && (isDirector() || isChefAgence() || isSuperviseur())
+                    && sameAgency(request.resource.data.agencyId);
+      allow update: if hasRole() && (
+                      isDirector()
+                      || (sameAgency(resource.data.agencyId) && (isChefAgence() || isSuperviseur() || isOperateur()))
+                    );
+      allow delete: if isDirector();
+    }
+
+    // ---------- Codes (pool) ----------
+    match /codes/{codeId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create: if hasRole() && (isDirector() || isChefAgence() || isSuperviseur())
+                    && sameAgency(request.resource.data.agencyId);
+      allow update: if hasRole() && (isDirector()
+                      || (sameAgency(resource.data.agencyId) && (isChefAgence() || isSuperviseur() || isOperateur() || isTechnicien())));
+      allow delete: if isDirector();
+    }
+
+    // ---------- Clients ----------
+    match /clients/{clientId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create: if hasRole() && (isDirector() || isOperateur() || isTechnicien() || isChefAgence() || isSuperviseur())
+                    && sameAgency(request.resource.data.agencyId);
+      allow update: if hasRole() && (isDirector()
+                      || (sameAgency(resource.data.agencyId) && (isOperateur() || isChefAgence() || isSuperviseur() || isTechnicien())));
+      allow delete: if hasRole() && (isDirector() || (sameAgency(resource.data.agencyId) && isOperateur()));
+    }
+
+    // ---------- Faults (pannes) ----------
+    match /faults/{faultId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create: if hasRole() && (isDirector() || isTechnicien() || isOperateur() || isSuperviseur() || isChefAgence())
+                    && sameAgency(request.resource.data.agencyId);
+      allow update: if hasRole() && (isDirector()
+                      || (sameAgency(resource.data.agencyId) && (isTechnicien() || isOperateur() || isSuperviseur() || isChefAgence())));
+      allow delete: if isDirector();
+    }
+
+    // ---------- Topologies ----------
+    match /topologies/{topoId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create, update: if hasRole() && (isDirector() || isOperateur() || isChefAgence() || isSuperviseur())
+                    && sameAgency(request.resource.data.agencyId);
+      allow delete: if isDirector();
+    }
+
+    // ---------- Stocks (central) ----------
+    match /stocks/{stockId} {
+      allow read: if hasRole();
+      allow create, delete: if isDirector() || isControleur();
+      // Quantités uniquement ajustables par le controleur via transaction
+      allow update: if (isControleur() || isDirector());
+    }
+
+    // ---------- Agency stocks ----------
+    match /agencyStocks/{stockId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create, delete: if isDirector() || isControleur();
+      allow update: if hasRole() && (isControleur() || isDirector()
+                      || (sameAgency(resource.data.agencyId) && isChefAgence()));
+    }
+
+    // ---------- Restock requests ----------
+    match /restockRequests/{reqId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create: if hasRole() && (isChefAgence() || isSuperviseur())
+                    && sameAgency(request.resource.data.agencyId)
+                    && request.resource.data.motif is string
+                    && request.resource.data.motif.size() > 0;
+      allow update: if hasRole() && (isControleur() || isDirector());
+      allow delete: if isDirector();
+    }
+
+    // ---------- Activities (audit log) ----------
+    match /activities/{actId} {
+      allow read: if hasRole() && (isDirector() || isControleur()
+                    || (isStaff() && sameAgency(resource.data.agencyId)));
+      allow create: if hasRole();
+      allow update, delete: if isDirector();
+    }
+
+    // ---------- Sync conflicts ----------
+    match /syncConflicts/{confId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create: if hasRole();
+      allow update, delete: if isDirector();
+    }
+
+    // ---------- Sessions (clôture de campagne d'enregistrement) ----------
+    match /sessions/{sessionId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create, update: if hasRole() && (isDirector() || isChefAgence() || isSuperviseur());
+      allow delete: if isDirector();
+    }
+
+    // ---------- Notifications push ----------
+    match /notifications/{notifId} {
+      allow read: if hasRole() && (isDirector() || isControleur() || sameAgency(resource.data.agencyId));
+      allow create: if hasRole();
+      allow update, delete: if hasRole() && (isDirector() || sameAgency(resource.data.agencyId));
+    }
+  }
+}
